@@ -16,6 +16,10 @@ Mostra gastos por categoria, evolução mês a mês, assinaturas e contas fixas,
 
 ---
 
+## Por que fiz este projeto
+
+Os apps de controle financeiro costumam pedir a senha do banco ou mandar o extrato para um servidor. Eu queria o contrário: importar o arquivo que todo banco já exporta (OFX ou CSV) e categorizar os gastos **sem que nada saia do computador**. O desafio técnico foi a categorização: as descrições de extrato são abreviadas e sujas ("COMPRA CARTAO DEB PADARIA STA LUZIA"), e o app precisava acertar a maior parte sozinho e aprender com as correções do usuário.
+
 ## O que ele faz
 
 - **Lê extratos de vários bancos**: OFX (o formato que quase todo banco exporta) e CSV de Nubank, Inter e planilhas em geral. Descobre sozinho o separador, a linha de cabeçalho, as colunas e o formato de data e valor (`1.234,56`, `-1234.56`, `R$ -12,00`, `(45,90)`, `45,90 D`, colunas separadas de débito e crédito…).
@@ -45,6 +49,24 @@ Mostra gastos por categoria, evolução mês a mês, assinaturas e contas fixas,
 | **Dinheiro em centavos (inteiros)** | Evita erros de ponto flutuante. |
 | **Gráficos em HTML/CSS, sem biblioteca** | Cores validadas para daltonismo, tooltip ao passar o mouse (e com o teclado), tabela alternativa ao gráfico e tema escuro. |
 | **Regras de negócio puras** (`src/domain`) | Leitura dos arquivos, classificação e resumos são funções sem React, fáceis de testar. |
+
+## Alternativas que descartei
+
+| Alternativa | Por que não usei |
+|---|---|
+| Categorizar com um LLM por API | Exigiria chave paga e mandaria o extrato para fora, o oposto da proposta. Além disso, a resposta muda de uma vez para outra, e é difícil explicar por que uma compra caiu numa categoria. |
+| Open Finance (conexão direta com o banco) | Exige cadastro como instituição autorizada e um servidor. O arquivo OFX ou CSV resolve sem nada disso. |
+| Parser de XML para o OFX | O OFX 1.x é SGML, com tags sem fechamento: um parser de XML quebra. Escrevi um leitor próprio. |
+| Biblioteca de gráficos (Recharts, Chart.js) | Para barras simples, HTML e CSS bastam, pesam menos e deixam o controle total sobre acessibilidade (teclado, tabela alternativa, cores testadas para daltonismo). |
+| Só regras fixas | Não cobrem os estabelecimentos de cada pessoa. Por isso há uma camada que aprende com as correções. |
+
+## Problemas que enfrentei e como resolvi
+
+- **A limpeza do nome do estabelecimento cortava palavras ao meio.** A expressão regular que remove prefixos como "COMPRA CARTAO DE" também casava com o "DE" de "DEBITO", e sobrava "BITO" no nome. Resolvi exigindo um espaço depois do "DE" (lookahead `DE(?= )`) e cobrindo o caso com teste.
+- **Uma correção não valia para a mesma loja em outros meses.** O Naive Bayes precisa de vários exemplos para ganhar confiança, mas, para quem usa, é óbvio que corrigir a categoria de uma churrascaria uma vez deveria valer para todas as compras nela. Criei uma memória exata por estabelecimento, que tem prioridade sobre o classificador estatístico e não aparece mais na lista de "palpites para revisar".
+- **A sugestão de regra não batia com nada.** Ao corrigir "ESPETINHO DO TONHO", o app sugeria a regra "ESPETINHO TONHO", pulando a palavra curta "DO", e a regra não encontrava nenhuma transação. Passei a sugerir sempre um **trecho contínuo** do início da descrição.
+- **O pagamento da fatura do cartão contava o gasto duas vezes.** As compras já aparecem na fatura importada, e o pagamento da fatura na conta corrente somava de novo. Pagamento de fatura, aplicação e resgate passaram a ser **transferências**, que não entram nos gastos.
+- **Regras pegando palavras erradas.** "CAFE" pegava "NESCAFE", e "BAR" pegava "BARBEARIA". As regras passaram a casar só no início de palavra, e o padrão mais longo vence.
 
 ## Testes
 
@@ -92,6 +114,12 @@ e2e/                 testes Playwright
 - Os dados ficam no navegador em que foram importados (não sincroniza entre aparelhos).
 - PDF de extrato não é suportado: use OFX ou CSV, que todo banco oferece.
 - Os extratos de exemplo são fictícios e foram gerados por script.
+
+## Próximos passos
+
+- Ler extrato em PDF no navegador, para bancos que não exportam OFX.
+- Medir o acerto da categorização automática com um conjunto de transações rotuladas, para comparar mudanças nas regras e no classificador.
+- Metas de economia com projeção para os próximos meses.
 
 ---
 
